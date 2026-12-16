@@ -78,7 +78,7 @@ const MAP={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',Space:'s',KeyJ:'s',Arr
 function sync(){for(const k in K)K[k]=kb[k]||tb[k]}
 let stompPress=false,grabPress=false;
 addEventListener('keydown',e=>{audioInit();const a=MAP[e.code];if(e.code==='KeyM'){muted=!muted;if(master)master.gain.value=muted?0:.8;return}
- if(state!=='play'){if(!e.repeat&&(a||e.code==='Enter'))tapStart();e.preventDefault();return}
+ if(state!=='play'){if(!e.repeat&&(a||e.code==='Enter'||e.code==='KeyC'))tapStart(null,null,e.code==='KeyC');e.preventDefault();return}
  if(perkPick){e.preventDefault();if(e.repeat)return;if(e.code==='Digit1')choosePerk(0);else if(e.code==='Digit2')choosePerk(1);else if(a==='l')perkPick.sel=0;else if(a==='r')perkPick.sel=1;else if(a==='s'||a==='g'||e.code==='Enter')choosePerk(perkPick.sel);return}
  if(e.code==='Escape'||e.code==='KeyP'){paused=!paused;return}
  if(a){if(!kb[a]){if(a==='s')stompPress=true;if(a==='g')grabPress=true}kb[a]=true;sync();e.preventDefault()}});
@@ -90,7 +90,7 @@ function buttons(){const r=Math.min(54,VH*.083),b=VH-r-Math.max(10,VH*.025),sx=V
 function hitBtn(x,y){for(const b of buttons())if(Math.abs(x-b.x)<b.r*1.2&&Math.abs(y-b.y)<b.r*1.25)return b.id;return null}
 function updTouch(){for(const k in tb)tb[k]=false;for(const id of touches.values())if(id)tb[id]=true;sync()}
 cv.addEventListener('pointerdown',e=>{audioInit();cv.focus();if(VH>VW)return;
- if(state!=='play'){tapStart();return}
+ if(state!=='play'){tapStart(e.clientX,e.clientY);return}
  if(perkPick){perkCards().forEach((c,i)=>{if(e.clientX>c.x&&e.clientX<c.x+c.w&&e.clientY>c.y&&e.clientY<c.y+c.h)choosePerk(i)});return}
  if(paused){paused=false;return}
  {const sb=hitSmall(e.clientX,e.clientY);if(sb==='p'){paused=true;return}if(sb==='m'){muted=!muted;if(master)master.gain.value=muted?0:.8;return}}
@@ -114,18 +114,22 @@ function mult(){return Math.min(3,1+Math.floor(combo.n/5)*.5)}
 function gain(pts,x,y){if(G.rage<1){G.rage=Math.min(1,G.rage+.055*(1+.4*pk('rage')));if(G.rage>=1){showHint('quake');pops.push({x:G.x,y:GY-720,t:0,text:'QUAKE READY!'});SND.combo()}}combo.n++;combo.t=2.6;combo.best=Math.max(combo.best,combo.n);const m=mult();score+=pts*m;if(combo.n%5===0&&combo.n<=20){pops.push({x,y:y-60,t:0,text:`COMBO ×${m}`});SND.combo()}}
 const GBASE=100;function pk(id){return(G&&G.perks&&G.perks[id])||0}function gmax(){return GBASE+25*pk('heart')}
 const PERKS=[{id:'hide',name:'THICK HIDE',desc:'Take 20% less damage'},{id:'feet',name:'HEAVY FEET',desc:'Bigger, wider stomps'},{id:'belly',name:'BIG BELLY',desc:'Eating heals 50% more'},{id:'arms',name:'LONG ARMS',desc:'Grab from farther away'},{id:'rage',name:'HOT TEMPER',desc:'Rage fills 40% faster'},{id:'heart',name:'GIANT HEART',desc:'+25 max health, full heal'},{id:'stride',name:'LONG STRIDE',desc:'Walk 18% faster'}];
-let perkPick=null,perkT=0;
+let perkPick=null,perkT=0,castleN=0,lastFallen='',checkpoint=null;try{checkpoint=JSON.parse(localStorage.getItem('underfoot-checkpoint')||'null')}catch(e){}
+function saveCheckpoint(){checkpoint={x:G.x,castles:stats.castles,castleN,perks:{...G.perks},score:Math.floor(score),next:nextCastle,name:lastFallen,sq:stats.squished,ea:stats.eaten};try{localStorage.setItem('underfoot-checkpoint',JSON.stringify(checkpoint))}catch(e){}}
+function continueRun(){const cp=checkpoint;reset();state='play';paused=false;G=newGiant(cp.x);G.perks={...cp.perks};G.hp=gmax();stats.castles=cp.castles;stats.squished=cp.sq||0;stats.eaten=cp.ea||0;score=cp.score;nextCastle=cp.next;castleN=cp.castleN;camX=camTarget();buzz(20);SND.roar();banner={t:0,text:'BACK FROM '+(cp.name||'THE RUINS').toUpperCase()}}
+function menuBtns(){const k=Math.min(VH/400,1.7,VW/(state==='title'?900:800));if(state==='title'){const TX=VW*.27,y=VH*.25+164*k,l=[{id:'new',x:TX,y,w:190*k,h:40*k}];if(checkpoint)l.push({id:'cont',x:TX,y:y+46*k,w:250*k,h:34*k});return l}
+ const y=VH*.32+(newBest?134:122)*k;return checkpoint?[{id:'new',x:VW/2-130*k,y,w:200*k,h:40*k},{id:'cont',x:VW/2+130*k,y,w:240*k,h:40*k}]:[{id:'new',x:VW/2,y,w:220*k,h:40*k}]}
 function openPerks(){const pool=PERKS.slice().sort(()=>Math.random()-.5);perkPick={opts:pool.slice(0,2),sel:0,t:0};for(const k in kb)kb[k]=false;touches.clear();updTouch();SND.horn()}
-function choosePerk(i){if(!perkPick||perkPick.t<.5)return;const o=perkPick.opts[i];G.perks[o.id]=(G.perks[o.id]||0)+1;if(o.id==='heart')G.hp=gmax();pops.push({x:G.x,y:GY-560,t:0,text:o.name+'!'});perkPick=null;stompPress=grabPress=false;SND.combo();buzz(25)}
+function choosePerk(i){setTimeout(saveCheckpoint,0);if(!perkPick||perkPick.t<.5)return;const o=perkPick.opts[i];G.perks[o.id]=(G.perks[o.id]||0)+1;if(o.id==='heart')G.hp=gmax();pops.push({x:G.x,y:GY-560,t:0,text:o.name+'!'});perkPick=null;stompPress=grabPress=false;SND.combo();buzz(25)}
 function perkCards(){const k=Math.min(VH/400,1.6),w=Math.min(230*k,VW*.3),h=150*k,y=VH*.5-h/2+10*k;return[{x:VW/2-w-14*k,y,w,h},{x:VW/2+14*k,y,w,h}]}
 function newGiant(x){return{x,face:1,hp:GBASE,perks:{},hit:0,bend:0,jy:0,lean:0,hipY:GY-292,
  feet:[{x:x-120,lift:0,step:null},{x:x+120,lift:0,step:null}],hands:[{x:0,y:0,held:null},{x:0,y:0,held:null}],
  act:null,mouth:0,brow:0,blink:2,look:0,breath:0,grin:0,chew:0,fall:0,rage:0,stuck:[]}}
 function camTarget(){return G.x-AW*(state==='title'?.68:.42)}
 function reset(){rain={i:0,target:0,t:50+Math.random()*40,on:false};drops=[];perkPick=null;perkT=0;birds=[];hint=null;hintQ=[];hitstop=0;G=newGiant(0);men=[];shots=[];parts=[];flats=[];castles=[];pops=[];score=0;time=0;spawnT=2.5;nextCastle=2600;banner=null;newBest=false;combo={n:0,t:0,best:0};
- stats={squished:0,eaten:0,castles:0,dist:0};camX=camTarget()}
+ stats={squished:0,eaten:0,castles:0,dist:0};castleN=0;camX=camTarget()}
 reset();
-function tapStart(){if(VH>VW)return;if(state==='title'||(state==='over'&&overT>1.2)){reset();state='play';paused=false;buzz(20);SND.roar();banner={t:0,text:'TO THE CASTLES!'}}}
+function tapStart(px,py,cont){if(VH>VW)return;if(!(state==='title'||(state==='over'&&overT>1.2)))return;if(px!=null){for(const b of menuBtns())if(Math.abs(px-b.x)<b.w/2&&Math.abs(py-b.y)<b.h/2+6){if(b.id==='cont'){continueRun();return}}}if(cont&&checkpoint){continueRun();return}{reset();state='play';paused=false;buzz(20);SND.roar();banner={t:0,text:'TO THE CASTLES!'}}}
 
 /* ---------- giant rig ---------- */
 const THIGH=150,SHIN=150,UARM=150,FARM=145,SHO=112,HIPW=58;
@@ -138,11 +142,11 @@ function rig(){const g=G,b=g.bend,fx=(g.feet[0].x+g.feet[1].x)/2;
  const hx=lerp(g.x,fx,.5)+g.lean*.3,hy=g.hipY+38*b-g.jy+Math.sin(g.breath)*2+(gy(hx)-GY);
  const torsoH=205*(1-.38*b),shY=hy-torsoH,shX=hx+g.lean*.7;
  const headS=1+.16*b,headY=shY-74*headS;return{hx,hy,shX,shY,headY,headS}}
-function idleHand(i,R){const s=i?1:-1;return{x:R.shX+s*(SHO+30)+Math.sin(T*1.3+i)*4,y:R.shY+258+Math.sin(T*1.1+i*2)*4}}
+function idleHand(i,R){const s=i?1:-1,w=G.walk||0,sw=Math.sin(G.x*.026+i*Math.PI)*w;return{x:R.shX+s*(SHO+30)+Math.sin(T*1.3+i)*4+sw*34,y:R.shY+258+Math.sin(T*1.1+i*2)*4}}
 function mouthPos(R){return{x:R.shX+G.look*6,y:R.headY+32*R.headS}}
 
 /* ---------- world: castles, men ---------- */
-function makeCastle(x){const n=castles.length,hp=4+Math.min(4,n);const c={x,w:380+Math.min(n,3)*30,h:250+Math.min(n,3)*25,hp,max:hp,dead:0,spawn:2,hit:0,id:n,flag:hash(n),name:CASTLE_NAMES[n%CASTLE_NAMES.length]+(n>=CASTLE_NAMES.length?' '+'II III IV V'.split(' ')[Math.min(3,Math.floor(n/CASTLE_NAMES.length)-1)]:'')};castles.push(c);banner={t:0,text:c.name.toUpperCase()};
+function makeCastle(x){const n=castleN++,hp=4+Math.min(4,n);const c={x,w:380+Math.min(n,3)*30,h:250+Math.min(n,3)*25,hp,max:hp,dead:0,spawn:2,hit:0,id:n,flag:hash(n),name:CASTLE_NAMES[n%CASTLE_NAMES.length]+(n>=CASTLE_NAMES.length?' '+'II III IV V'.split(' ')[Math.min(3,Math.floor(n/CASTLE_NAMES.length)-1)]:'')};castles.push(c);banner={t:0,text:c.name.toUpperCase()};
  const na=2+Math.min(3,n);for(let i=0;i<na;i++)men.push(newMan('archer',x-150+i*(300/Math.max(1,na-1)),true,c));
  if(n>=1)men.push(newMan('catapult',x-c.w/2-170));if(n>=3)men.push(newMan('catapult',x-c.w/2-300));if(n>=1){const b=newMan('ballista',x-c.w/2-60);b.cd=3;men.push(b)}if(n%3===2){const ch=newMan('champion',x-c.w/2-150);ch.hp=3;men.push(ch)}if(n>=4){const b=newMan('ballista',x-c.w/2-240);b.cd=5;men.push(b)}
  return c}
@@ -167,7 +171,7 @@ function killAt(x,r){let n=0;for(const m of men){if(m.state==='dead'||m.state===
 function knock(x,r){for(const m of men){if(m.state==='held'||m.wall)continue;const d=m.x-x;if(Math.abs(d)<r){m.vx=Math.sign(d||1)*(160+Math.random()*120);m.vy=-260-Math.random()*160;m.air=true;m.stun=1.2;if(Math.random()<.4)SND.eek()}}}
 function hitCastle(x){for(const c of castles){if(c.dead)continue;if(Math.abs(x-c.x)<c.w/2+30){c.hp--;c.hit=.4;shake=20;SND.crumble();buzz([40,30,60]);
   for(let k=0;k<26;k++)parts.push({x:c.x+(Math.random()-.5)*c.w,y:gy(c.x)-Math.random()*c.h,vx:(Math.random()-.5)*360,vy:-Math.random()*300,l:1+Math.random()*.6,t:0,k:'rock'});
-  if(c.hp<=0){perkT=1.8;c.dead=1;c.fall=0;score+=500*(1+Math.min(4,stats.castles)*.25);stats.castles++;pops.push({x:c.x,y:gy(c.x)-c.h-40,t:0,text:'CASTLE CRUSHED!'});banner={t:0,text:c.name.toUpperCase()+' FALLS!'};SND.laugh();G.hp=Math.min(gmax(),G.hp+15);
+  if(c.hp<=0){perkT=1.8;c.dead=1;lastFallen=c.name;c.fall=0;score+=500*(1+Math.min(4,stats.castles)*.25);stats.castles++;pops.push({x:c.x,y:gy(c.x)-c.h-40,t:0,text:'CASTLE CRUSHED!'});banner={t:0,text:c.name.toUpperCase()+' FALLS!'};SND.laugh();G.hp=Math.min(gmax(),G.hp+15);
    for(const m of men)if(!m.wall&&m.type==='knight'&&Math.abs(m.x-c.x)<1100){m.flee=4+Math.random()*2}
    for(const m of men)if(m.castle===c&&m.wall){m.wall=false;m.y=gy(c.x)-c.h;m.air=true;m.vy=-200;m.vx=(Math.random()-.5)*300;m.stun=1.5}}
   return true}}return false}
@@ -194,7 +198,7 @@ function updateGiant(dt){const g=G,R=rig();g.breath+=dt*1.6;g.blink-=dt;if(g.bli
     if(f.step){f.step.t+=dt;const k=clamp(f.step.t/.4,0,1);f.x=lerp(f.step.x0,f.step.x1,ease(k));f.lift=Math.sin(k*Math.PI)*70;
      if(k>=1){f.step=null;f.lift=0;SND.step();shake=Math.max(shake,REDUCE?0:4);killAt(f.x,46);for(let n=0;n<6;n++)parts.push({x:f.x+(Math.random()-.5)*90,y:gy(f.x),vx:(Math.random()-.5)*120,vy:-30-Math.random()*50,l:.5,t:0,k:'dust'})}}
     else if(!o.step&&Math.abs(f.x-ideal)>70){f.step={t:0,x0:f.x,x1:ideal+(dir||Math.sign(ideal-f.x))*55}}}
-   g.bend=lerp(g.bend,0,Math.min(1,dt*4));g.lean=lerp(g.lean,dir*16,Math.min(1,dt*3));
+   g.walk=lerp(g.walk||0,dir?1:0,Math.min(1,dt*4));g.bend=lerp(g.bend,0,Math.min(1,dt*4));g.lean=lerp(g.lean,dir*16,Math.min(1,dt*3));
    g.hipY=lerp(g.hipY,GY-292-Math.max(g.feet[0].lift,g.feet[1].lift)*.15,Math.min(1,dt*6));}
  }else{a.t+=dt;
   if(a.k==='stomp'){const f=g.feet[a.i];browT=1;
@@ -469,7 +473,7 @@ function hud(){scr();const k=Math.min(VH/400,1.6);
   const cx=x+dy*.7,cy=y+dy;ink(4);ctx.beginPath();
   if(b.id==='l'){ctx.moveTo(cx+8,cy-13);ctx.lineTo(cx-8,cy);ctx.lineTo(cx+8,cy+13);ctx.stroke()}else if(b.id==='r'){ctx.moveTo(cx-8,cy-13);ctx.lineTo(cx+8,cy);ctx.lineTo(cx-8,cy+13);ctx.stroke()}
   else{font(400,Math.max(11,r*.28),1);ctx.fillStyle=b.id==='s'?'#fff':NAVY;ctx.fillText(b.id==='s'?'STOMP':'GRAB',cx,cy+r*.1)}}}
- if(banner&&!perkPick){const a=Math.min(1,banner.t*5)*Math.min(1,(2-banner.t)*3);ctx.save();ctx.globalAlpha=Math.max(0,a);bigWord(banner.text,VW/2,VH*.22,36*k,GOLD,-.04);ctx.restore()}
+ if(banner&&!perkPick){const a=Math.min(1,banner.t*5)*Math.min(1,(2-banner.t)*3);ctx.save();ctx.globalAlpha=Math.max(0,a);{let bs=36*k;font(400,bs,bs*.02);const bw=ctx.measureText(banner.text).width;if(bw>VW*.62)bs*=VW*.62/bw;bigWord(banner.text,VW/2,VH*.22,bs,GOLD,-.04)};ctx.restore()}
  if(hint&&!banner){const a=Math.min(1,hint.t*5)*Math.min(1,(4-hint.t)*3),bob=Math.sin(T*3)*2;ctx.save();ctx.globalAlpha=Math.max(0,a);font(600,14*k,.5,"'Space Grotesk'");const w=ctx.measureText(hint.text).width;sticker(VW/2,VH*.27+bob,w+36*k,34*k,-.02,'#fff');ctx.fillStyle=NAVY;ctx.textAlign='center';ctx.save();ctx.translate(VW/2,VH*.27+bob);ctx.rotate(-.02);ctx.fillText(hint.text,0,5*k);ctx.restore();ctx.restore()}
  {const ks=Object.keys(G.perks);if(ks.length){font(600,9*k,1,"'Space Grotesk'");ctx.textAlign='left';ctx.fillStyle='rgba(31,28,51,.8)';ctx.fillText(ks.map(id=>PERKS.find(p=>p.id===id).name+(G.perks[id]>1?' ×'+G.perks[id]:'')).join('  ·  '),bx,by+66*k)}}
  if(perkPick){const a=clamp(perkPick.t*4,0,1);ctx.fillStyle=`rgba(246,239,220,${.82*a})`;ctx.fillRect(0,0,VW,VH);ctx.globalAlpha=a;bigWord('CHOOSE A GIFT',VW/2,VH*.2,32*k,GOLD,-.03);
@@ -481,15 +485,15 @@ function titleScreen(){scr();const k=Math.min(VH/400,1.7,VW/900),TX=VW*.27,a=cla
  bigWord('UNDER',TX,VH*.25,70*k*pop,RED,-.05);bigWord('FOOT',TX+20*k,VH*.25+66*k,70*k*pop,GOLD,-.05);
  font(600,12*k,1,"'Space Grotesk'");ctx.textAlign='center';ctx.fillStyle=NAVY;ctx.fillText('You are the giant. The kingdom wants you gone.',TX,VH*.25+102*k);
  font(600,10*k,5,"'Space Grotesk'");ctx.fillText('A HELIX PRODUCTIONS GAME',TX,VH*.25+122*k);
- const p=1+.06*Math.sin(T*4);ctx.save();ctx.translate(TX,VH*.25+164*k);ctx.scale(p,p);sticker(0,0,190*k,40*k,.02,'#fff');font(400,15*k,1);ctx.fillStyle=NAVY;ctx.fillText(TOUCH?'TAP TO PLAY':'PRESS ANY KEY',0,6*k);ctx.restore();
- if(best){font(600,12*k,1,"'Space Grotesk'");ctx.fillStyle='rgba(31,28,51,.75)';ctx.fillText(`BEST ${best}`+(bestC?`  ·  ${bestC} CASTLE${bestC===1?'':'S'} CRUSHED`:''),TX,VH*.25+202*k)}
+ const p=1+.06*Math.sin(T*4);for(const b of menuBtns()){ctx.save();ctx.translate(b.x,b.y);if(b.id==='new')ctx.scale(p,p);sticker(0,0,b.w,b.h,.02,b.id==='cont'?GOLD:'#fff');font(400,(b.id==='new'?15:12)*k,1);ctx.fillStyle=NAVY;ctx.textAlign='center';ctx.fillText(b.id==='new'?(TOUCH?'TAP TO PLAY':'PRESS ANY KEY'):(TOUCH?'':'C · ')+'CONTINUE · '+(checkpoint.name||'').toUpperCase(),0,(b.id==='new'?6:4.5)*k);ctx.restore()}
+ if(best){font(600,12*k,1,"'Space Grotesk'");ctx.fillStyle='rgba(31,28,51,.75)';ctx.fillText(`BEST ${best}`+(bestC?`  ·  ${bestC} CASTLE${bestC===1?'':'S'} CRUSHED`:''),TX,VH*.25+(checkpoint?246:202)*k)}
  ctx.globalAlpha=1;font(500,12*k,0,"'Space Grotesk'");ctx.fillStyle='rgba(31,28,51,.85)';ctx.textAlign='center';ctx.fillText(TOUCH?'Walk to the castles · STOMP to squish · GRAB to eat and heal':'← → walk   ·   Space stomp   ·   Shift grab & eat   ·   P pause   ·   M sound',VW/2,VH-14*k)}
 function overScreen(){scr();const k=Math.min(VH/400,1.7,VW/800),a=clamp((overT-.6)/.4,0,1);ctx.fillStyle=`rgba(246,239,220,${.8*a})`;ctx.fillRect(0,0,VW,VH);ctx.globalAlpha=a;
  const pop=1+.25*Math.max(0,1-(overT-.6)*4);bigWord('FELLED!',VW/2,VH*.32,66*k*pop,RED,-.04);
  font(600,14*k,1,"'Space Grotesk'");ctx.textAlign='center';ctx.fillStyle=NAVY;ctx.fillText(`${Math.floor(score)} POINTS  ·  ${stats.castles} CASTLE${stats.castles===1?'':'S'}  ·  ${stats.squished} SQUISHED  ·  ${stats.eaten} EATEN  ·  BEST COMBO ${combo.best}`,VW/2,VH*.32+42*k);
  if(newBest){ctx.save();ctx.translate(VW/2,VH*.32+76*k);ctx.rotate(-.05);font(400,13*k,1);burst(0,0,ctx.measureText('NEW BEST!').width*.5,GOLD,3,17*k);ctx.fillStyle=NAVY;ctx.textAlign='center';ctx.fillText('NEW BEST!',0,5*k);ctx.restore()}else{font(600,12*k,3,"'Space Grotesk'");ctx.fillText(`BEST ${best}`,VW/2,VH*.32+74*k)}
  if(runs.length>1){font(600,11*k,1,"'Space Grotesk'");ctx.fillStyle='rgba(31,28,51,.75)';ctx.textAlign='center';ctx.fillText('TOP RUNS   '+runs.map((r,i)=>`${i+1}. ${r.s}${r.c?` (${r.c}🏰)`.replace('🏰',' castle'+(r.c>1?'s':'')):''}`).join('    '),VW/2,VH*.32+158*k)}
- if(overT>1.2){const p=1+.06*Math.sin(T*4);ctx.save();ctx.translate(VW/2,VH*.32+122*k);ctx.scale(p,p);sticker(0,0,220*k,40*k,.02,'#fff');font(400,15*k,1);ctx.fillStyle=NAVY;ctx.fillText(TOUCH?'TAP TO RISE AGAIN':'PRESS ANY KEY',0,6*k);ctx.restore()}ctx.globalAlpha=1}
+ if(overT>1.2){const p=1+.06*Math.sin(T*4);for(const b of menuBtns()){ctx.save();ctx.translate(b.x,b.y);if(b.id==='new')ctx.scale(p,p);sticker(0,0,b.w,b.h,.02,b.id==='cont'?GOLD:'#fff');font(400,(b.id==='new'?14:12)*k,1);ctx.fillStyle=NAVY;ctx.textAlign='center';ctx.fillText(b.id==='new'?(TOUCH?'NEW RUN':'ENTER · NEW RUN'):(TOUCH?'':'C · ')+'CONTINUE · '+(checkpoint.name||'').toUpperCase(),0,5*k);ctx.restore()}}ctx.globalAlpha=1}
 function drawRotate(){scr();ctx.fillStyle='#cfe3e6';ctx.fillRect(0,0,VW,VH);ctx.save();ctx.translate(VW/2,VH/2-20);ctx.rotate(-Math.PI/2*ease(clamp(Math.sin(T*1.6)*2,0,1)));ink(4);ctx.fillStyle='#fff';rr(-22,-40,44,80,8);ctx.fill();ctx.stroke();ctx.restore();
  ctx.textAlign='center';font(400,16,1);ctx.fillStyle=NAVY;ctx.fillText('TURN YOUR PHONE SIDEWAYS',VW/2,VH/2+62)}
 function render(){WOB=Math.floor(T*7);if(VH>VW){drawRotate();return}
